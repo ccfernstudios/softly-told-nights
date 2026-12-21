@@ -1,0 +1,43 @@
+name: Refresh gallery
+on:
+  schedule:
+    - cron: '17 */4 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency: softly-told-nights
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - if: github.event_name != 'push'
+        run: python3 -m pip install Pillow==13.0.0 yt-dlp==2026.12.12
+      - if: github.event_name != 'push'
+        run: python3 scripts/playlists.py
+      - run: node scripts/build.mjs
+      - name: Save checked updates
+        id: save
+        run: |
+          git add art content
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh Softly Told Nights'
+          git push origin HEAD:main
+          echo 'changed=true' >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'schedule' || steps.save.outputs.changed == 'true'
+        with:
+          path: dist
+      - uses: actions/deploy-pages@v4
+        if: github.event_name != 'schedule' || steps.save.outputs.changed == 'true'
+
